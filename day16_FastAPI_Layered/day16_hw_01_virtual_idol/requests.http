@@ -34,3 +34,81 @@ GET {{host}}/schedules?month=2027-13
 
 ### 잘못된 아이돌 번호 필터 — 422
 GET {{host}}/schedules?idol_number=abc
+
+### 4단계 팬 가입 — 201. 같은 요청을 다시 보내면 409
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{"username":"fan04","password":"practice-password","nickname":"파도"}
+
+### 빈 아이디로 가입 — 422
+POST {{host}}/auth/register
+Content-Type: application/json
+
+{"username":" ","password":"practice-password","nickname":"파도"}
+
+### 팬 로그인 — 200. 아래 요청에서 이 응답의 토큰을 사용
+# @name fanLogin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"fan04","password":"practice-password"}
+
+### 틀린 비밀번호로 로그인 — 401
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"fan04","password":"wrong-password"}
+
+### 나의 닉네임과 역할 — 200
+GET {{host}}/auth/me
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+
+### 토큰 없이 메모 조회 — 401
+GET {{host}}/memories
+
+### 내 메모 목록 — 200. 새 팬은 []
+GET {{host}}/memories
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+
+### 없는 메모 삭제 — 404. 본인 메모 ID로 바꾸면 204
+DELETE {{host}}/memories/999999
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+
+### 팬으로 일정 등록 — 403
+POST {{host}}/manager/schedules
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"idol_number":4,"title":"밤바다 라이브","starts_at":"2027-02-02T13:00:00Z"}
+
+### 실습용 매니저 로그인 — 200
+# @name managerLogin
+POST {{host}}/auth/login
+Content-Type: application/json
+
+{"username":"manager","password":"manager1234"}
+
+### 매니저로 일정 등록 — 201. 같은 요청을 다시 보내면 409
+POST {{host}}/manager/schedules
+Authorization: Bearer {{managerLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"idol_number":4,"title":"밤바다 라이브","starts_at":"2027-02-02T13:00:00Z"}
+
+### 시간대 표기만 다른 같은 일정 등록 — 위 요청 등록 후 409
+POST {{host}}/manager/schedules
+Authorization: Bearer {{managerLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"idol_number":4,"title":"밤바다 라이브","starts_at":"2027-02-02T22:00:00+09:00"}
+
+### 잘못된 일정 시각 — 422
+POST {{host}}/manager/schedules
+Authorization: Bearer {{managerLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"idol_number":4,"title":"밤바다 라이브","starts_at":"내일"}
+
+### 등록한 일정 조회 — 200
+GET {{host}}/schedules?idol_number=4&month=2027-02

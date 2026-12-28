@@ -26,6 +26,25 @@ def initialize(path: Path, data_dir: Path) -> None:
                 world TEXT NOT NULL, look TEXT NOT NULL, likes TEXT NOT NULL,
                 catchphrase TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                nickname TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL CHECK (role IN ('fan', 'manager'))
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at REAL NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                idol_number INTEGER NOT NULL REFERENCES idols(idol_number),
+                content TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS memories_user_id ON memories(user_id);
             CREATE TABLE IF NOT EXISTS schedules (
                 id INTEGER PRIMARY KEY,
                 idol_number INTEGER NOT NULL REFERENCES idols(idol_number),
