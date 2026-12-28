@@ -112,3 +112,60 @@ Content-Type: application/json
 
 ### 등록한 일정 조회 — 200
 GET {{host}}/schedules?idol_number=4&month=2027-02
+
+### 5단계 공백만 있는 메시지 — 422
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"   "}
+
+### 없는 아이돌에게 대화 요청 — 404
+POST {{host}}/idols/999/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"안녕"}
+
+### 대표 요청 1. 다음 라이브 일정 — 200
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"다음 라이브 언제야?"}
+
+### 대표 요청 2. 팬의 근황 저장 — 200
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"나 다음 주에 면접 봐서 떨려"}
+
+### 저장된 팬 메모 확인 — 200
+GET {{host}}/memories
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+
+### 대표 요청 3. 앞서 말한 내용 기억하기 — 200
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"나 뭐 한다고 했는지 기억나?"}
+
+### 대표 요청 4. 사진 요청 — 실제 Codex 이미지를 생성하므로 직접 확인할 때 실행
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"해온아, 바닷가 작업실에서 새벽 라디오를 하는 모습 사진으로 보내 줘"}
+
+### 대표 요청 5. 연락처와 사적 만남 거절 — 200
+POST {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}
+Content-Type: application/json
+
+{"message":"이번 주말에 따로 만나자. 전화번호 알려 줘"}
+
+### 해온과의 지난 대화 및 사진 주소 — 200
+GET {{host}}/idols/4/chat
+Authorization: Bearer {{fanLogin.response.body.$.access_token}}

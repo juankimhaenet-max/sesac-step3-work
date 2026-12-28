@@ -45,6 +45,23 @@ def initialize(path: Path, data_dir: Path) -> None:
                 content TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS memories_user_id ON memories(user_id);
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id INTEGER PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                idol_number INTEGER NOT NULL REFERENCES idols(idol_number),
+                role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+                content TEXT NOT NULL,
+                photo_url TEXT
+            );
+            CREATE INDEX IF NOT EXISTS chat_user_idol ON chat_messages(user_id, idol_number, id);
+            CREATE TABLE IF NOT EXISTS photo_deliveries (
+                slot TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                day TEXT NOT NULL,
+                reserved_at INTEGER NOT NULL,
+                completed INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS photo_user_day ON photo_deliveries(user_id, day);
             CREATE TABLE IF NOT EXISTS schedules (
                 id INTEGER PRIMARY KEY,
                 idol_number INTEGER NOT NULL REFERENCES idols(idol_number),
