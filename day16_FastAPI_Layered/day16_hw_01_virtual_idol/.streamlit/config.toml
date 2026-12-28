@@ -1,0 +1,22 @@
+[theme]
+base = "light"
+primaryColor = "#0F6861"
+backgroundColor = "#FBF8EF"
+secondaryBackgroundColor = "#E8F0E8"
+textColor = "#192F2D"
+linkColor = "#0C5C54"
+borderColor = "#C8D8CD"
+showWidgetBorder = true
+baseRadius = "0.875rem"
+font = "sans-serif"
+headingFont = "serif"
+paddingTop = "1.25rem"
+paddingBottom = "2rem"
+
+[theme.sidebar]
+backgroundColor = "#153C39"
+secondaryBackgroundColor = "#204D48"
+textColor = "#FAF6EA"
+primaryColor = "#A2E4CF"
+borderColor = "#517970"
+linkColor = "#BFEAD9"
