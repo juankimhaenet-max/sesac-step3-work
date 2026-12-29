@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>버추얼 아이돌 API 명세</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0f6f5;color:#122e30;font:16px/1.65 system-ui,sans-serif}main{max-width:960px;margin:auto;padding:40px 20px 72px}nav{display:flex;flex-wrap:wrap;gap:8px}nav a{padding:.3em .85em;border:1px solid #98beb8;border-radius:6px;color:#174f4c;background:white}h1{font-size:clamp(28px,5vw,44px);line-height:1.2}h2{margin-top:2em;border-bottom:1px solid #a8c6c2}h2 code{font-size:.65em;color:#346761}h3,h4{margin:0}.route{margin:.5em 0;overflow-wrap:anywhere}.route b{display:inline-block;padding:0 .55em;border-radius:4px}.GET{background:#d8eafa;color:#134971}.POST{background:#ccedda;color:#145237}.DELETE{background:#f8dadd;color:#87263a}article{background:white;border:1px solid #c5dad7;border-radius:10px;margin:14px 0;padding:20px}.audience{color:#395754}.examples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef5f4;border-radius:6px;padding:12px;margin-top:6px}ul{padding-left:22px}aside{margin-top:24px;background:#deefeb;padding:16px;border-radius:8px}@media(max-width:640px){.examples{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>
+<header><h1>버추얼 아이돌 API 명세</h1><nav aria-label="라우터 목록"><a href="#chat">대화</a><a href="#manager">매니저</a><a href="#memories">메모</a><a href="#idols">아이돌 조회</a><a href="#schedules">일정 조회</a><a href="#auth">회원</a></nav></header>
+<aside><h3>공통 규칙</h3><ul>
+<li>로그인이 필요한 요청에는 <code>Authorization: Bearer &lt;token&gt;</code> 헤더를 붙입니다. 권한이 필요한 기능은 API에서 역할을 확인합니다.</li>
+<li>정수 ID는 경로에, 일정 목록 필터는 쿼리에 넣습니다. <code>month</code>는 실제 월을 나타내는 <code>YYYY-MM</code> 형식입니다.</li>
+<li>등록 시각은 시간대가 포함된 ISO 8601 형식입니다. 달별 조회는 한국시간 기준이며 같은 순간에 겹치는 일정은 중복으로 처리합니다.</li>
+<li>응답 예시의 사진 주소는 API 서버 주소를 기준으로 엽니다. 사진이 없는 대화 응답은 <code>photo_url</code>이 <code>null</code>입니다.</li>
+<li>오류 본문은 <code>{"detail":"오류 메시지"}</code>를 사용합니다. 422의 <code>detail</code>은 필드별 검증 오류 배열입니다.</li>
+</ul></aside>
+<section id='chat'><h2>대화 <code>chat.py</code></h2>
+<article><h3>아이돌에게 말 보내기</h3><p class='route'><b class='POST'>POST</b> <code>/idols/{idol_number}/chat</code></p><p class='audience'>로그인한 회원</p><div class='examples'><div><h4>요청</h4><pre>/idols/4/chat + {&quot;message&quot;:&quot;다음 라이브 언제야?&quot;}</pre></div><div><h4>성공 응답</h4><pre>{&quot;reply&quot;:&quot;1월 10일 밤 10시에 봐!&quot;,&quot;photo_url&quot;:null}</pre></div></div><h4>상태 코드</h4><ul><li>200 답변 반환</li><li>401 토큰 누락, 오류 또는 만료</li><li>404 아이돌 없음</li><li>422 메시지가 비었거나 공백뿐이거나 경로 값 오류</li></ul></article>
+<article><h3>지난 대화와 사진 조회</h3><p class='route'><b class='GET'>GET</b> <code>/idols/{idol_number}/chat</code></p><p class='audience'>로그인한 회원</p><div class='examples'><div><h4>요청</h4><pre>/idols/4/chat</pre></div><div><h4>성공 응답</h4><pre>[{&quot;role&quot;:&quot;user&quot;,&quot;content&quot;:&quot;사진 보내 줘&quot;,&quot;photo_url&quot;:null},{&quot;role&quot;:&quot;assistant&quot;,&quot;content&quot;:&quot;여기 있어!&quot;,&quot;photo_url&quot;:&quot;/photos/a1b2.png&quot;}]</pre></div></div><h4>상태 코드</h4><ul><li>200 본인 대화 목록 반환. 대화가 없으면 []</li><li>401 토큰 누락, 오류 또는 만료</li><li>404 아이돌 없음</li><li>422 경로 값 오류</li></ul></article>
+</section>
+<section id='manager'><h2>매니저 <code>manager.py</code></h2>
+<article><h3>아이돌 일정 등록</h3><p class='route'><b class='POST'>POST</b> <code>/manager/schedules</code></p><p class='audience'>매니저</p><div class='examples'><div><h4>요청</h4><pre>{&quot;idol_number&quot;:4,&quot;title&quot;:&quot;새벽 라이브&quot;,&quot;starts_at&quot;:&quot;2027-01-10T22:00:00+09:00&quot;}</pre></div><div><h4>성공 응답</h4><pre>{&quot;id&quot;:9,&quot;idol_number&quot;:4,&quot;title&quot;:&quot;새벽 라이브&quot;,&quot;starts_at&quot;:&quot;2027-01-10T22:00:00+09:00&quot;}</pre></div></div><h4>상태 코드</h4><ul><li>201 일정 등록</li><li>401 토큰 누락, 오류 또는 만료</li><li>403 매니저 권한 없음</li><li>404 아이돌 없음</li><li>409 같은 아이돌의 같은 시각에 일정이 있음</li><li>422 필수 값 누락 또는 시각 형식 오류</li></ul></article>
+</section>
+<section id='memories'><h2>메모 <code>memories.py</code></h2>
+<article><h3>내 메모 조회</h3><p class='route'><b class='GET'>GET</b> <code>/memories</code></p><p class='audience'>로그인한 회원</p><div class='examples'><div><h4>요청</h4><pre>입력 없음</pre></div><div><h4>성공 응답</h4><pre>[{&quot;id&quot;:12,&quot;idol_number&quot;:4,&quot;content&quot;:&quot;다음 주 면접을 앞두고 있음&quot;}]</pre></div></div><h4>상태 코드</h4><ul><li>200 본인 메모 목록 반환. 메모가 없으면 []</li><li>401 토큰 누락, 오류 또는 만료</li></ul></article>
+<article><h3>내 메모 삭제</h3><p class='route'><b class='DELETE'>DELETE</b> <code>/memories/{memory_id}</code></p><p class='audience'>로그인한 회원</p><div class='examples'><div><h4>요청</h4><pre>/memories/12</pre></div><div><h4>성공 응답</h4><pre>응답 본문 없음</pre></div></div><h4>상태 코드</h4><ul><li>204 삭제 완료</li><li>401 토큰 누락, 오류 또는 만료</li><li>403 다른 팬의 메모</li><li>404 메모 없음</li><li>422 경로 값 오류</li></ul></article>
+</section>
+<section id='idols'><h2>아이돌 조회 <code>idols.py</code></h2>
+<article><h3>아이돌 목록</h3><p class='route'><b class='GET'>GET</b> <code>/idols</code></p><p class='audience'>누구나</p><div class='examples'><div><h4>요청</h4><pre>입력 없음</pre></div><div><h4>성공 응답</h4><pre>[{&quot;idol_number&quot;:4,&quot;name&quot;:&quot;해온&quot;,&quot;image_url&quot;:&quot;/profiles/my_idol.png&quot;}]</pre></div></div><h4>상태 코드</h4><ul><li>200 목록 반환</li></ul></article>
+<article><h3>아이돌 프로필과 사진</h3><p class='route'><b class='GET'>GET</b> <code>/idols/{idol_number}</code></p><p class='audience'>누구나</p><div class='examples'><div><h4>요청</h4><pre>/idols/4</pre></div><div><h4>성공 응답</h4><pre>{&quot;idol_number&quot;:4,&quot;name&quot;:&quot;해온&quot;,&quot;age&quot;:23,&quot;personality&quot;:&quot;차분하고 다정함&quot;,&quot;speaking_style&quot;:&quot;다정한 반말&quot;,&quot;world&quot;:&quot;바닷가 작업실의 싱어송라이터&quot;,&quot;look&quot;:&quot;청록색 단발&quot;,&quot;likes&quot;:[&quot;통기타 연주&quot;],&quot;catchphrase&quot;:&quot;오늘은 어떤 파도였어?&quot;,&quot;image_url&quot;:&quot;/profiles/my_idol.png&quot;}</pre></div></div><h4>상태 코드</h4><ul><li>200 프로필 반환</li><li>404 아이돌 없음</li><li>422 경로 값이 정수가 아님</li></ul></article>
+</section>
+<section id='schedules'><h2>일정 조회 <code>schedules.py</code></h2>
+<article><h3>일정 목록과 필터</h3><p class='route'><b class='GET'>GET</b> <code>/schedules</code></p><p class='audience'>누구나</p><div class='examples'><div><h4>요청</h4><pre>/schedules?idol_number=4&amp;month=2027-01 (두 필터 모두 선택)</pre></div><div><h4>성공 응답</h4><pre>[{&quot;id&quot;:9,&quot;idol_number&quot;:4,&quot;title&quot;:&quot;새벽 라이브&quot;,&quot;starts_at&quot;:&quot;2027-01-10T22:00:00+09:00&quot;}]</pre></div></div><h4>상태 코드</h4><ul><li>200 목록 반환. 일치하는 일정이 없으면 []</li><li>422 아이돌 번호 또는 달 형식 오류</li></ul></article>
+</section>
+<section id='auth'><h2>회원 <code>auth.py</code></h2>
+<article><h3>팬 가입</h3><p class='route'><b class='POST'>POST</b> <code>/auth/register</code></p><p class='audience'>누구나</p><div class='examples'><div><h4>요청</h4><pre>{&quot;username&quot;:&quot;fan01&quot;,&quot;password&quot;:&quot;example-password&quot;,&quot;nickname&quot;:&quot;파도&quot;}</pre></div><div><h4>성공 응답</h4><pre>{&quot;nickname&quot;:&quot;파도&quot;,&quot;role&quot;:&quot;fan&quot;}</pre></div></div><h4>상태 코드</h4><ul><li>201 가입 완료</li><li>409 아이디 중복</li><li>422 필수 값 누락, 빈 값 또는 형식 오류</li></ul></article>
+<article><h3>로그인</h3><p class='route'><b class='POST'>POST</b> <code>/auth/login</code></p><p class='audience'>누구나</p><div class='examples'><div><h4>요청</h4><pre>{&quot;username&quot;:&quot;fan01&quot;,&quot;password&quot;:&quot;example-password&quot;}</pre></div><div><h4>성공 응답</h4><pre>{&quot;access_token&quot;:&quot;example-token&quot;,&quot;token_type&quot;:&quot;bearer&quot;}</pre></div></div><h4>상태 코드</h4><ul><li>200 토큰 반환</li><li>401 아이디 또는 비밀번호 불일치</li><li>422 요청 형식 오류</li></ul></article>
+<article><h3>내 닉네임과 역할</h3><p class='route'><b class='GET'>GET</b> <code>/auth/me</code></p><p class='audience'>로그인한 회원</p><div class='examples'><div><h4>요청</h4><pre>Authorization: Bearer example-token</pre></div><div><h4>성공 응답</h4><pre>{&quot;nickname&quot;:&quot;파도&quot;,&quot;role&quot;:&quot;fan&quot;}</pre></div></div><h4>상태 코드</h4><ul><li>200 회원 정보 반환</li><li>401 토큰 누락, 오류 또는 만료</li></ul></article>
+</section>
+</main></body></html>
