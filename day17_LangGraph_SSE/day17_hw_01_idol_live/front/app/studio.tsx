@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { streamChat } from "./chat-stream";
 import {
   api, ApiError, dateLabel, media,
   type Idol, type Member, type Memory, type Message, type Profile, type Reply, type Schedule,
@@ -130,7 +131,11 @@ function Manager({ idols, onError }: { idols: Idol[]; onError: (error: unknown) 
 
 type View = "chat" | "schedules" | "memories";
 
-function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => void }) {
+type LiveTurn = { text: string; notice: string; interrupted: boolean };
+
+function Fan({ idols, onError, streamEnabled }: {
+  idols: Idol[]; onError: (error: unknown) => void; streamEnabled: boolean;
+}) {
   const [selected, setSelected] = useState(idols.find(idol => idol.idol_number === 4)?.idol_number ?? idols[0]?.idol_number);
   const [view, setView] = useState<View>("chat");
   const [profile, setProfile] = useState<Profile>();
@@ -140,8 +145,12 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
   const [ready, setReady] = useState("");
   const [text, setText] = useState("");
   const [pending, setPending] = useState(false);
+  const [turn, setTurn] = useState<LiveTurn | null>(null);
+  const request = useRef<AbortController | null>(null);
   const path = "idols/" + selected + "/chat";
   const panel = selected + ":" + view;
+
+  useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
     if (!selected) return;
@@ -174,21 +183,67 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
     event.preventDefault();
     const draft = text.trim();
     if (!draft || pending || ready !== panel) return;
+    if (request.current) return;
     const before = messages;
+    const sent: Message[] = [...before, { role: "user", content: draft, photo_url: null }];
     setPending(true);
-    setMessages([...before, { role: "user", content: draft, photo_url: null }]);
+    setMessages(sent);
     setText("");
-    try {
-      const reply = await api<Reply>(path, "POST", { message: draft });
-      setMessages([...before, { role: "user", content: draft, photo_url: null },
-        { role: "assistant", content: reply.reply, photo_url: reply.photo_url }]);
-    } catch (error) {
-      setMessages(before);
-      setText(draft);
-      onError(error);
-    } finally {
-      setPending(false);
+    setTurn(null);
+    if (!streamEnabled) {
+      try {
+        const reply = await api<Reply>(path, "POST", { message: draft });
+        setMessages([...sent, { role: "assistant", content: reply.reply, photo_url: reply.photo_url }]);
+      } catch (error) {
+        setMessages(before);
+        setText(draft);
+        onError(error);
+      } finally {
+        setPending(false);
+      }
+      return;
     }
+
+    const controller = new AbortController();
+    request.current = controller;
+    let reply = "";
+    setTurn({ text: "", notice: name + "이 답을 준비하고 있어요.", interrupted: false });
+    try {
+      await streamChat(selected, draft, controller.signal, event => {
+        if (controller.signal.aborted) return;
+        if (event.type === "status") {
+          setTurn({ text: reply, notice: event.message, interrupted: false });
+        } else if (event.type === "delta") {
+          reply += event.text;
+          setTurn({ text: reply, notice: "", interrupted: false });
+        } else {
+          setMessages([...sent, { role: "assistant", content: reply, photo_url: event.photoUrl }]);
+          setTurn(null);
+        }
+      });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiError) {
+        setMessages(before);
+        setText(draft);
+        setTurn(null);
+        onError(error);
+      } else {
+        setTurn({ text: reply, notice: "", interrupted: true });
+      }
+    } finally {
+      request.current = null;
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  async function refreshHistory() {
+    setPending(true);
+    try {
+      setMessages(await api<Message[]>(path));
+      setTurn(null);
+    } catch (error) { onError(error); }
+    finally { setPending(false); }
   }
 
   async function erase(id: number) {
@@ -204,7 +259,7 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
   return <section className="desk">
     <aside className="panel profile">
       <label>아이돌 선택<select value={selected} disabled={pending} onChange={e => {
-        setSelected(Number(e.target.value)); setReady(""); setText("");
+        setSelected(Number(e.target.value)); setReady(""); setText(""); setTurn(null);
       }}>{idols.map(idol => <option key={idol.idol_number} value={idol.idol_number}>{idol.name}</option>)}</select></label>
       {current && <><img src={media(current.image_url)} alt={current.name + "의 프로필"} />
         <h2>{current.name}</h2><p>{current.world}</p><blockquote>{current.catchphrase}</blockquote></>}
@@ -214,7 +269,7 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
       <div className="choices" role="group" aria-label="작업실 메뉴">
         {(["chat", "schedules", "memories"] as const).map((value, i) =>
           <button key={value} type="button" aria-pressed={view === value} disabled={pending} onClick={() => {
-            if (view !== value) { setReady(""); setView(value); }
+            if (view !== value) { setReady(""); setView(value); setTurn(null); }
           }}>{["대화", "일정", "메모"][i]}</button>)}
       </div>
       {ready !== panel && <p className="empty" role="status">불러오는 중이에요.</p>}
@@ -226,7 +281,16 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
             <p>{row.content}</p>
             {row.photo_url && <img src={media(row.photo_url)} alt={name + "이 대화에서 보낸 사진"} />}
           </div>)}
-          {pending && <p role="status" className="waiting"><span className="spinner" aria-hidden="true" />{name}이 답을 준비하고 있어요. 사진 요청은 조금 더 걸릴 수 있어요.</p>}
+          {turn && <div className="bubble assistant live-turn">
+            <strong>{name}</strong>
+            {turn.text && <p>{turn.text}</p>}
+            {turn.notice && <p role="status" className="waiting"><span className="spinner" aria-hidden="true" />{turn.notice}</p>}
+            {turn.interrupted && <div className="interrupted">
+              <p role="status">답변이 완료되기 전에 연결이 끊겼어요.</p>
+              <button type="button" className="small" onClick={refreshHistory} disabled={pending}>대화 기록 확인</button>
+            </div>}
+          </div>}
+          {!streamEnabled && pending && <p role="status" className="waiting"><span className="spinner" aria-hidden="true" />{name}이 답을 준비하고 있어요. 사진 요청은 조금 더 걸릴 수 있어요.</p>}
         </div>
         <form className="composer" onSubmit={send}>
           <label className="sr-only" htmlFor="chat-message">{name}에게 메시지 보내기</label>
@@ -241,7 +305,7 @@ function Fan({ idols, onError }: { idols: Idol[]; onError: (error: unknown) => v
   </section>;
 }
 
-export function Studio() {
+export function Studio({ streamEnabled }: { streamEnabled: boolean }) {
   const [member, setMember] = useState<Member | null>(null);
   const [offline, setOffline] = useState(false);
   const [idols, setIdols] = useState<Idol[] | null>(null);
@@ -293,7 +357,7 @@ export function Studio() {
       {!ready ? <p className="empty" role="status">작업실을 여는 중이에요.</p> : !member ?
         <Auth onLogin={user => {setMember(user); setError("");}} offline={offline} /> :
         !idols ? <p className="empty" role="status">아이돌 목록을 불러오는 중이에요.</p> :
-        view === "manager" && member.role === "manager" ? <Manager idols={idols} onError={onError} /> : <Fan idols={idols} onError={onError} />}
+        view === "manager" && member.role === "manager" ? <Manager idols={idols} onError={onError} /> : <Fan idols={idols} onError={onError} streamEnabled={streamEnabled} />}
     </main>
   </div>;
 }

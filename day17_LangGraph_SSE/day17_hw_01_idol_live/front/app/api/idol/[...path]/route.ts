@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { streamChatEnabled } from "../../../chat-mode";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -15,7 +16,8 @@ function allowed(method: string, path: string) {
     return /^(?:idols(?:\/\d+(?:\/chat)?)?|schedules|auth\/me|memories|(?:profiles|photos)\/[\w-]+\.png)$/.test(path);
   }
   if (method === "POST") {
-    return authRoutes.has(path) || path === "manager/schedules" || /^idols\/\d+\/chat$/.test(path);
+    return authRoutes.has(path) || path === "manager/schedules" || /^idols\/\d+\/chat$/.test(path) ||
+      (streamChatEnabled() && /^idols\/\d+\/chat\/stream$/.test(path));
   }
   return method === "DELETE" && /^memories\/\d+$/.test(path);
 }
@@ -49,6 +51,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (bridge) headers.set("X-Idol-Bridge-Token", bridge);
   if (token && !authRoutes.has(path)) headers.set("Authorization", "Bearer " + token);
   if (method === "POST") headers.set("Content-Type", "application/json");
+  if (path.endsWith("/chat/stream")) headers.set("Accept", "text/event-stream");
 
   try {
     const url = new URL(path, backend.replace(/\/+$/, "") + "/");
@@ -73,6 +76,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
     const contentType = upstream.headers.get("content-type");
     if (contentType) responseHeaders.set("Content-Type", contentType);
+    if (contentType?.startsWith("text/event-stream")) responseHeaders.set("X-Accel-Buffering", "no");
     responseHeaders.set("X-Content-Type-Options", "nosniff");
     const response = new NextResponse(upstream.body, { status: upstream.status, headers: responseHeaders });
     if (upstream.status === 401 && !authRoutes.has(path)) response.cookies.delete(session);

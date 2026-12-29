@@ -68,3 +68,6 @@ input::placeholder{color:#647771}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:790px){.welcome,.desk,.manager-grid{grid-template-columns:1fr}.welcome{min-height:0}.intro{min-height:430px}.profile img{max-width:175px;margin:8px auto}.nickname{display:none}}
 @media(max-width:425px){.intro{min-height:355px}.intro img{right:-8%;width:77%;max-height:70%}.masthead{font-size:.72rem}.top nav{gap:2px}.top nav button{font-size:.79rem;padding:.42rem}.rows li{align-items:flex-start;flex-wrap:wrap}.bubble{max-width:95%}}
+.live-turn .waiting{margin-top:7px}
+.interrupted{display:grid;gap:5px;color:var(--muted);font-size:.88rem}
+.interrupted button{justify-self:start}
