@@ -27,6 +27,13 @@ npm.cmd run dev
 Vercel 프로젝트는 GitHub 저장소의 `main`과 `day17_LangGraph_SSE/day17_hw_01_idol_live/front`를 빌드 대상으로 사용한다. 로그인·대화를 공개 웹에서 사용하려면 지속적으로 실행되는 FastAPI의 HTTPS 주소를 Vercel의 서버 환경 변수 `IDOL_API_URL`로 설정하고 다시 배포한다. 연결 전에는 소개 화면이 표시된다. SQLite 파일과 Codex CLI 사진은 백엔드에서 관리한다. 공개 백엔드를 연결하기 전에는 과제용 기본 매니저 계정의 비밀번호를 교체해야 한다.
 
 
+### 내 PC를 임시 백엔드로 사용하기
+
+테스트 배포에서 Vercel은 Cloudflare Quick Tunnel을 통해 Windows PC의 FastAPI에 연결할 수 있다. FastAPI는 로컬 루프백 주소에만 바인딩하고, Vercel과 FastAPI에 같은 `IDOL_BRIDGE_TOKEN`을 설정한다. Vercel의 `IDOL_WEB_PASSWORD`를 설정하면 웹에 접속하기 전에 별도의 접속 비밀번호를 묻는다. 두 값은 저장소에 올리지 않는다.
+
+PC가 켜져 있고 API와 터널이 실행 중일 때 접속할 수 있다. 터널을 재시작하면 새 HTTPS 주소를 `IDOL_API_URL`에 반영하고 재배포한다. Quick Tunnel은 SSE를 지원하지 않으므로 Day 17 스트리밍 검증은 로컬에서 진행한다.
+
+
 ## 01. 요구사항
 
 - **대상 사용자:** 아이돌과 대화하는 팬

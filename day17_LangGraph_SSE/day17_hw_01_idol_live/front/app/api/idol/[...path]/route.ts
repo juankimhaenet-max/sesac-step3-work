@@ -45,6 +45,8 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (!backend) return error("아직 대화 서버가 연결되지 않았어요.", 503);
   const token = request.cookies.get(session)?.value;
   const headers = new Headers();
+  const bridge = process.env.IDOL_BRIDGE_TOKEN;
+  if (bridge) headers.set("X-Idol-Bridge-Token", bridge);
   if (token && !authRoutes.has(path)) headers.set("Authorization", "Bearer " + token);
   if (method === "POST") headers.set("Content-Type", "application/json");
 

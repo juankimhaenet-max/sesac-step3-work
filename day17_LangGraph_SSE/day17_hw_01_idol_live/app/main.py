@@ -1,8 +1,11 @@
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
+from hmac import compare_digest
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.agents.idol import build_agent
@@ -31,6 +34,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="버추얼 아이돌 API", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def require_bridge_key(request: Request, call_next):
+    key = os.environ.get("IDOL_BRIDGE_TOKEN")
+    if key:
+        supplied = request.headers.get("x-idol-bridge-token", "")
+        if not compare_digest(supplied.encode("utf-8"), key.encode("utf-8")):
+            return JSONResponse({"detail": "허용된 웹 연결이 필요합니다."}, status_code=403)
+    return await call_next(request)
+
+
 app.include_router(idols.router)
 app.include_router(schedules.router)
 app.include_router(auth.router)
