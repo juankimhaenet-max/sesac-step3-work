@@ -27,12 +27,15 @@ class ChatContext:
     photo_url: str | None = None
     photo_slot: str | None = None
     photo_lock: LockType = field(default_factory=Lock)
+    photo_state_lock: LockType = field(default_factory=Lock)
+    photo_cancelled: bool = False
 
 
 @tool
 def find_schedule(runtime: ToolRuntime[ChatContext], live_only: bool = False) -> list[dict]:
     """일정을 묻는 팬에게 답하기 전에 호출합니다. 다음 라이브를 묻는다면 live_only를 true로 설정합니다."""
     ctx = runtime.context
+    runtime.stream_writer({"tool": "find_schedule", "message": "일정을 찾고 있어요."})
     with closing(connect(ctx.db_path)) as db:
         rows = schedules.upcoming_schedules(db, ctx.idol_number, ctx.now.isoformat(), live_only)
     logger.info("find_schedule 완료 (%d건)", len(rows))
@@ -47,6 +50,7 @@ def remember_fan(content: str, runtime: ToolRuntime[ChatContext]) -> str:
     if not content or len(content) > 500:
         logger.info("remember_fan 생략 (메모 길이)")
         return "메모를 짧게 정리해 줘."
+    runtime.stream_writer({"tool": "remember_fan", "message": "이야기를 기억하고 있어요."})
     with closing(connect(ctx.db_path)) as db:
         memories.save_memory(db, ctx.user_id, ctx.idol_number, content)
     logger.info("remember_fan 완료")
@@ -62,6 +66,9 @@ def send_photo(scene: str, runtime: ToolRuntime[ChatContext]) -> str:
         logger.info("send_photo 생략 (장면 길이)")
         return "장면을 짧게 설명해 줘."
     with ctx.photo_lock:
+        with ctx.photo_state_lock:
+            if ctx.photo_cancelled:
+                return "사진 요청이 종료됐어."
         if ctx.photo_url is not None:
             logger.info("send_photo 생략 (같은 대화에 사진 있음)")
             return "이 답변에 사진 한 장을 준비했어."
@@ -73,17 +80,26 @@ def send_photo(scene: str, runtime: ToolRuntime[ChatContext]) -> str:
             logger.info("send_photo 생략 (일일 한도)")
             return "오늘 보낼 수 있는 사진 세 장을 모두 보냈어."
         target = ctx.photo_dir / f"{slot}.png"
+        accepted = False
         try:
+            runtime.stream_writer({"tool": "send_photo", "message": "사진을 그리고 있어요."})
             generate_photo(ctx.reference, scene, target)
-            ctx.photo_slot = slot
-            ctx.photo_url = f"/photos/{target.name}"
+            with ctx.photo_state_lock:
+                if not ctx.photo_cancelled:
+                    ctx.photo_slot = slot
+                    ctx.photo_url = f"/photos/{target.name}"
+                    accepted = True
         except (OSError, ValueError, RuntimeError) as exc:
-            target.unlink(missing_ok=True)
             logger.warning("send_photo 실패 (%s)", type(exc).__name__)
             return "이번에는 사진을 만들지 못했어. 나중에 다시 부탁해 줘."
         finally:
-            if ctx.photo_url is None:
-                with closing(connect(ctx.db_path)) as db:
-                    photos.release_photo(db, slot)
+            if not accepted:
+                try:
+                    target.unlink(missing_ok=True)
+                finally:
+                    with closing(connect(ctx.db_path)) as db:
+                        photos.release_photo(db, slot)
+        if not accepted:
+            return "사진 요청이 종료됐어."
         logger.info("send_photo 완료")
         return "사진을 준비했어."

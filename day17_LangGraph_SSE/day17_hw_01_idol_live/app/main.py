@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.agents.idol import build_agent
+from app.agents.idol import build_agent, build_model
 from app.api import auth, chat, idols, manager, memories, schedules
 from app.core.dependencies import DATA_DIR, DB_PATH, PROJECT_DIR
 from app.core.settings import load_settings
@@ -29,7 +29,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     PHOTO_DIR.mkdir(exist_ok=True)
     settings = load_settings()
     key = settings.upstage_api_key
-    app.state.chat_agent = build_agent(key) if key and key.get_secret_value().strip() else None
+    model = build_model(key) if key and key.get_secret_value().strip() else None
+    app.state.chat_agent = build_agent(model) if model is not None else None
+    app.state.stream_planner = build_agent(model, run_limit=5) if model is not None else None
+    app.state.final_model = model
     yield
 
 

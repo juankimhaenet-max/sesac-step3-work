@@ -1,11 +1,16 @@
 import logging
-from typing import Annotated, Literal
+from collections.abc import AsyncIterator
+from contextlib import aclosing
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, StringConstraints
 
+from app.agents.tools import ChatContext
 from app.core.dependencies import DATA_DIR, CurrentUser, Database
-from app.services import chat, idols
+from app.services import chat, chat_stream, idols
 
 logger = logging.getLogger(__name__)
 router = APIRouter(
@@ -58,3 +63,41 @@ def send_message(
     except Exception as exc:
         logger.warning("대화 처리 실패 (%s)", type(exc).__name__)
         raise HTTPException(502, "지금은 아이돌이 답하기 어려워요. 잠시 뒤 다시 시도해 주세요.") from exc
+
+
+@dataclass
+class StreamInput:
+    planner: Any
+    model: Any
+    context: ChatContext
+    graph_input: dict
+    system: str
+    message: str
+
+
+def prepare_stream(
+    idol_number: int, body: ChatInput, request: Request, user: CurrentUser, db: Database,
+) -> StreamInput:
+    profile = get_profile(db, idol_number)
+    state = request.app.state
+    if state.stream_planner is None or state.final_model is None:
+        raise HTTPException(503, "대화 모델이 설정되지 않았습니다.")
+    context, graph_input, system = chat.prepare_exchange(
+        db, state.db_path, state.photo_dir, DATA_DIR / "profiles",
+        user["id"], profile, body.message,
+    )
+    return StreamInput(state.stream_planner, state.final_model, context, graph_input, system, body.message)
+
+
+@router.post(
+    "/{idol_number}/chat/stream", response_class=EventSourceResponse,
+    responses={503: {"description": "대화 모델 미설정"}},
+)
+async def send_message_stream(
+    stream: Annotated[StreamInput, Depends(prepare_stream)],
+) -> AsyncIterator[ServerSentEvent]:
+    async with aclosing(chat_stream.stream_reply(
+        stream.planner, stream.model, stream.context, stream.graph_input, stream.system, stream.message,
+    )) as events:
+        async for name, data in events:
+            yield ServerSentEvent(event=name, data=data)

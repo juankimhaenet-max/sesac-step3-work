@@ -18,11 +18,14 @@ RULES = """
 """
 
 
-def build_agent(api_key: SecretStr):
-    model = ChatUpstage(model="solar-mini-4-5", api_key=api_key, timeout=45, max_retries=1)
+def build_model(api_key: SecretStr) -> ChatUpstage:
+    return ChatUpstage(model="solar-mini-4-5", api_key=api_key, timeout=45, max_retries=1)
+
+
+def build_agent(model: ChatUpstage, *, run_limit: int = 6):
     return create_agent(
         model,
         tools=[find_schedule, remember_fan, send_photo],
         context_schema=ChatContext,
-        middleware=[ModelCallLimitMiddleware(run_limit=6, exit_behavior="error")],
+        middleware=[ModelCallLimitMiddleware(run_limit=run_limit, exit_behavior="error")],
     )
